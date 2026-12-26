@@ -20,6 +20,7 @@ package org.apache.iceberg.rest;
 
 import static org.apache.iceberg.rest.RequestMatcher.matches;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.times;
@@ -41,6 +42,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import org.apache.iceberg.CatalogProperties;
+import org.apache.iceberg.Schema;
 import org.apache.iceberg.catalog.Catalog;
 import org.apache.iceberg.catalog.Namespace;
 import org.apache.iceberg.catalog.SessionCatalog;
@@ -51,10 +53,14 @@ import org.apache.iceberg.relocated.com.google.common.collect.ImmutableList;
 import org.apache.iceberg.relocated.com.google.common.collect.ImmutableMap;
 import org.apache.iceberg.relocated.com.google.common.collect.Maps;
 import org.apache.iceberg.rest.HTTPRequest.HTTPMethod;
+import org.apache.iceberg.rest.requests.CreateViewRequest;
+import org.apache.iceberg.rest.requests.ImmutableCreateViewRequest;
 import org.apache.iceberg.rest.responses.ConfigResponse;
 import org.apache.iceberg.rest.responses.ErrorResponse;
 import org.apache.iceberg.rest.responses.ListTablesResponse;
 import org.apache.iceberg.rest.responses.LoadViewResponse;
+import org.apache.iceberg.types.Types;
+import org.apache.iceberg.view.ImmutableViewVersion;
 import org.apache.iceberg.view.ViewCatalogTests;
 import org.apache.iceberg.view.ViewMetadata;
 import org.eclipse.jetty.compression.gzip.GzipCompression;
@@ -237,6 +243,37 @@ public class TestRESTViewCatalog extends ViewCatalogTests<RESTCatalog> {
             any(),
             eq(ListTablesResponse.class),
             any());
+  }
+
+  @Test
+  public void createViewWithoutQueryReturnsBadRequest() throws Exception {
+    backendCatalog.createNamespace(Namespace.of("ns"));
+    Schema schema = new Schema(Types.NestedField.required(1, "id", Types.IntegerType.get()));
+    CreateViewRequest request =
+        ImmutableCreateViewRequest.builder()
+            .name("view")
+            .schema(schema)
+            .viewVersion(
+                ImmutableViewVersion.builder()
+                    .versionId(1)
+                    .schemaId(schema.schemaId())
+                    .timestampMillis(1L)
+                    .defaultNamespace(Namespace.of("ns"))
+                    .build())
+            .build();
+
+    try (RESTCatalogAdapter adapter = new RESTCatalogAdapter(backendCatalog)) {
+      assertThatThrownBy(
+              () ->
+                  adapter.post(
+                      "v1/namespaces/ns/views",
+                      request,
+                      LoadViewResponse.class,
+                      ImmutableMap.of(),
+                      ErrorHandlers.viewErrorHandler()))
+          .isInstanceOf(IllegalArgumentException.class)
+          .hasMessage("Cannot create view without specifying a query");
+    }
   }
 
   @Test

@@ -21,6 +21,7 @@ package org.apache.iceberg.rest.requests;
 import java.util.Map;
 import javax.annotation.Nullable;
 import org.apache.iceberg.Schema;
+import org.apache.iceberg.relocated.com.google.common.base.Preconditions;
 import org.apache.iceberg.rest.RESTRequest;
 import org.apache.iceberg.view.ViewVersion;
 import org.immutables.value.Value;
@@ -40,6 +41,8 @@ public interface CreateViewRequest extends RESTRequest {
 
   @Override
   default void validate() {
-    // nothing to validate as it's not possible to create an invalid instance
+    Preconditions.checkArgument(
+        !viewVersion().representations().isEmpty(),
+        "Cannot create view without specifying a query");
   }
 }
